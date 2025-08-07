@@ -1,0 +1,114 @@
+version: '3.8'
+
+services:
+  # Banco de dados MySQL
+  mysql:
+    image: mariadb:latest
+    container_name: whaticket_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass123
+      MYSQL_DATABASE: whaticket
+      MYSQL_USER: whaticket
+      MYSQL_PASSWORD: whaticket123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_bin
+    networks:
+      - whaticket_network
+
+  # Backend
+  backend:
+    build:
+      context: ./whaticket-community/backend
+      dockerfile: Dockerfile
+    container_name: whaticket_backend
+    restart: always
+    environment:
+      NODE_ENV: production
+      BACKEND_URL: http://localhost:8080
+      FRONTEND_URL: http://localhost:3000
+      PROXY_PORT: 8080
+      PORT: 8080
+      DB_HOST: mysql
+      DB_DIALECT: mysql
+      DB_USER: whaticket
+      DB_PASS: whaticket123
+      DB_NAME: whaticket
+      JWT_SECRET: your_jwt_secret_here
+      JWT_REFRESH_SECRET: your_jwt_refresh_secret_here
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mysql
+    volumes:
+      - ./whaticket-community/backend:/app
+      - /app/node_modules
+    networks:
+      - whaticket_network
+
+  # Frontend
+  frontend:
+    build:
+      context: ./whaticket-community/frontend
+      dockerfile: Dockerfile
+    container_name: whaticket_frontend
+    restart: always
+    environment:
+      REACT_APP_BACKEND_URL: http://localhost:8080/
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./whaticket-community/frontend:/app
+      - /app/node_modules
+    networks:
+      - whaticket_network
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: whaticket_nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - whaticket_network
+
+  # PHPMyAdmin (opcional)
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: whaticket_phpmyadmin
+    restart: always
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: whaticket
+      PMA_PASSWORD: whaticket123
+    ports:
+      - "9000:80"
+    depends_on:
+      - mysql
+    networks:
+      - whaticket_network
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  whaticket_network:
+    driver: bridge
+
